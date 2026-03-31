@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sovereign Stack — Architecture Overview</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Exo+2:wght@200;300;400;600&display=swap');
+
+  :root {
+    --bg: #060B14;
+    --teal: #00D4C8;
+    --teal-dim: rgba(0,212,200,0.12);
+    --teal-glow: rgba(0,212,200,0.35);
+    --blue: #4A9FFF;
+    --blue-dim: rgba(74,159,255,0.1);
+    --orange: #FF7A3D;
+    --orange-dim: rgba(255,122,61,0.1);
+    --purple: #A78BFA;
+    --purple-dim: rgba(167,139,250,0.1);
+    --green: #4ADE80;
+    --yellow: #FCD34D;
+    --pink: #F472B6;
+    --text: #C8D8F0;
+    --text-dim: #4A6080;
+    --border: rgba(0,212,200,0.15);
+    --sidebar-w: 400px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    user-select: none;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,200,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,200,0.025) 1px, transparent 1px);
+    background-size: 44px 44px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 4px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* HEADER */
+  #header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    background: rgba(6,11,20,0.97);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+
+  .header-left { display: flex; align-items: center; gap: 14px; }
+
+  .viktor-logo {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 18px;
+    color: var(--teal);
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px var(--teal-glow);
+  }
+
+  .header-tag {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    border: 1px solid rgba(0,212,200,0.15);
+    padding: 2px 8px;
+    border-radius: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* CANVAS */
+  #canvas {
+    position: fixed;
+    top: 52px; left: 0; right: 0; bottom: 0;
+    z-index: 1;
+    overflow: hidden;
+    transition: right 0.4s cubic-bezier(0.4,0,0.2,1);
+  }
+  #canvas.sidebar-open { right: var(--sidebar-w); }
+
+  #diagram { width: 100%; height: 100%; }
+
+  /* SVG interaction */
+  .node-group { cursor: pointer; }
+  .node-group .node-bg { transition: filter 0.2s; }
+  .node-group:hover .node-bg { filter: brightness(1.25); }
+  .node-group.active .node-bg { filter: brightness(1.5) drop-shadow(0 0 8px currentColor); }
+
+  /* Flow animations */
+  .flow-dash { stroke-dasharray: 6 4; animation: flowMove 1.6s linear infinite; }
+  .flow-dash-slow { stroke-dasharray: 8 5; animation: flowMove 2.8s linear infinite; }
+  @keyframes flowMove { to { stroke-dashoffset: -20; } }
+
+  /* SIDEBAR */
+  #sidebar {
+    position: fixed;
+    top: 52px; right: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: rgba(6,11,20,0.97);
+    border-left: 1px solid var(--border);
+    transform: translateX(100%);
+    transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+  }
+
+  #sidebar.open { transform: translateX(0); }
+
+  .sidebar-header {
+    padding: 20px 20px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    flex-shrink: 0;
+  }
+
+  .sidebar-close {
+    position: absolute;
+    top: 14px; right: 14px;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .sidebar-close:hover { border-color: var(--teal); color: var(--teal); }
+
+  .sidebar-category {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+
+  .sidebar-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+
+  .sidebar-subtitle {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .sidebar-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .sidebar-body::-webkit-scrollbar { width: 4px; }
+  .sidebar-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .info-section { margin-bottom: 20px; }
+
+  .info-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .info-label::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.05); }
+
+  .info-text {
+    font-size: 13px;
+    line-height: 1.75;
+    color: #90A8C8;
+  }
+  .info-text strong { color: var(--text); font-weight: 600; }
+  .info-text code {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--teal);
+    background: rgba(0,212,200,0.08);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .spec-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .spec-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 12px;
+    color: #7090B0;
+    font-family: 'Share Tech Mono', monospace;
+    line-height: 1.5;
+  }
+  .spec-list li::before { content: '▸'; color: var(--teal); flex-shrink: 0; margin-top: 1px; }
+
+  .analogy-box {
+    background: rgba(0,212,200,0.05);
+    border: 1px solid rgba(0,212,200,0.15);
+    border-left: 3px solid var(--teal);
+    border-radius: 4px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #90A8C8;
+    font-style: italic;
+  }
+
+  .role-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 1px;
+    margin-top: 2px;
+  }
+
+  /* LAYER label style */
+  .layer-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 2px;
+    fill: rgba(0,212,200,0.3);
+    text-transform: uppercase;
+  }
+
+  #hint {
+    position: fixed;
+    top: 64px; right: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    z-index: 50;
+    animation: hintFade 4s ease 2s forwards;
+  }
+  @keyframes hintFade { 0% { opacity: 0.6; } 100% { opacity: 0; pointer-events: none; } }
+
+  /* BRIEF */
+  #brief {
+    position: fixed;
+    top: 52px; left: 0; right: 0;
+    background: rgba(6,11,20,0.97);
+    border-bottom: 1px solid rgba(0,212,200,0.1);
+    z-index: 90;
+    padding: 10px 28px;
+    backdrop-filter: blur(8px);
+    transition: right 0.4s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .brief-inner {
+    max-width: 1060px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  #brief p {
+    font-family: 'Exo 2', sans-serif;
+    font-size: 11px;
+    line-height: 1.65;
+    color: #6888A8;
+    margin: 0;
+  }
+
+  #brief p strong { color: #00D4C8; font-weight: 600; }
+
+  /* Push canvas below brief */
+  #canvas {
+    top: 118px;
+  }
+
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="header-left">
+    <div class="viktor-logo">SOVEREIGN STACK</div>
+    <div class="header-tag">v2026-03-31</div>
+    <div class="header-tag" style="color:var(--text-dim); border-color:transparent">VIKTOR + PROJECT NOMAD</div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"></div>
+    <span>SYSTEM ONLINE</span>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <span id="clock"></span>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <span style="color:var(--teal)">CLICK ANY NODE ▸</span>
+  </div>
+</div>
+
+<div id="hint">CLICK ANY NODE TO EXPLORE ▸</div>
+
+<div id="brief">
+  <div class="brief-inner">
+    <p>Sovereign Stack is a fully local, portable private AI system that can run entirely on your own hardware (Windows/Mac/Linux) without internet access or data leaving the machine. It combines a personal knowledge DB of your own file library (VIKTOR) with offline Wikipedia encyclopedias and regional maps (Project NOMAD), allowing for easy offline query in an entirely self-contained environment.</p>
+    <p>The system is accessible via a convenient web UI (desktop or mobile browser) and only relies on the destination machine having compatible specs to run lightweight (8–14B parameter) local models.</p>
+  </div>
+</div>
+
+<div id="canvas">
+<svg id="diagram" viewBox="0 0 1060 880" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <marker id="arr-teal" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#00D4C8"/></marker>
+    <marker id="arr-blue" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#4A9FFF"/></marker>
+    <marker id="arr-orange" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#FF7A3D"/></marker>
+    <marker id="arr-purple" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#A78BFA"/></marker>
+    <marker id="arr-green" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#4ADE80"/></marker>
+    <marker id="arr-yellow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#FCD34D"/></marker>
+  </defs>
+
+  <!-- ═══ LAYER BACKGROUNDS ═══ -->
+  <rect x="0" y="0" width="1060" height="195" fill="rgba(0,212,200,0.02)"/>
+  <text x="14" y="18" class="layer-label">STORAGE LAYER — SAMSUNG T7 SSD "VIKTOR"</text>
+
+  <rect x="0" y="200" width="1060" height="385" fill="rgba(74,159,255,0.015)"/>
+  <text x="14" y="218" class="layer-label">COMPUTE LAYER — MAC MINI M4</text>
+
+  <rect x="0" y="590" width="1060" height="120" fill="rgba(167,139,250,0.015)"/>
+  <text x="14" y="606" class="layer-label">ACCESS &amp; DEPLOYMENT</text>
+
+  <rect x="0" y="715" width="1060" height="155" fill="rgba(74,222,128,0.015)"/>
+  <text x="14" y="731" class="layer-label">QUERY PIPELINE — END TO END</text>
+
+  <!-- Row dividers -->
+  <line x1="0" y1="199" x2="1060" y2="199" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <line x1="0" y1="589" x2="1060" y2="589" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <line x1="0" y1="714" x2="1060" y2="714" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- STORAGE LAYER — SSD contents (clickable wrapper) -->
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <!-- SSD outer border — clickable -->
+  <g class="node-group" data-node="viktor-ssd">
+    <rect class="node-bg" x="14" y="24" width="1032" height="162" rx="10" fill="rgba(0,212,200,0.03)" stroke="#00D4C8" stroke-width="1" stroke-dasharray="6,4"/>
+  </g>
+
+  <!-- RAW DOCUMENTS -->
+  <g class="node-group" data-node="raw-docs" transform="translate(24, 34)">
+    <rect class="node-bg" width="170" height="142" rx="7" fill="rgba(0,212,200,0.07)" stroke="#00D4C8" stroke-width="1.2"/>
+    <rect width="170" height="3" rx="2" fill="#00D4C8" opacity="0.6"/>
+    <text x="85" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#00D4C8">RAW DOCUMENTS</text>
+    <text x="85" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.5)">raw_documents/</text>
+    <line x1="12" y1="44" x2="158" y2="44" stroke="rgba(0,212,200,0.1)" stroke-width="1"/>
+    <text x="85" y="58" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">political_archive/</text>
+    <text x="85" y="71" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">tabletop_rpg/</text>
+    <text x="85" y="84" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">work_resume/</text>
+    <text x="85" y="97" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">home_docs/</text>
+    <line x1="12" y1="107" x2="158" y2="107" stroke="rgba(0,212,200,0.08)" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="85" y="120" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">nomad_medicine/</text>
+    <text x="85" y="133" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">nomad_computer/ ···</text>
+  </g>
+
+  <!-- VECTOR DBS -->
+  <g class="node-group" data-node="chroma-dbs" transform="translate(208, 34)">
+    <rect class="node-bg" width="170" height="142" rx="7" fill="rgba(74,159,255,0.07)" stroke="#4A9FFF" stroke-width="1.2"/>
+    <rect width="170" height="3" rx="2" fill="#4A9FFF" opacity="0.6"/>
+    <text x="85" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4A9FFF">VECTOR DBS</text>
+    <text x="85" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.5)">vector_dbs/ · Chroma 1.0.0</text>
+    <line x1="12" y1="44" x2="158" y2="44" stroke="rgba(74,159,255,0.1)" stroke-width="1"/>
+    <text x="85" y="58" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">political_archive_db</text>
+    <text x="85" y="71" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">tabletop_rpg_db</text>
+    <text x="85" y="84" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">work_resume_db</text>
+    <line x1="12" y1="93" x2="158" y2="93" stroke="rgba(74,159,255,0.08)" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="85" y="106" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">nomad_medicine_db</text>
+    <text x="85" y="119" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">nomad_computer_db</text>
+    <text x="85" y="132" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">nomad_climate_db ···</text>
+  </g>
+
+  <!-- OLLAMA MODELS -->
+  <g class="node-group" data-node="ollama-models" transform="translate(392, 34)">
+    <rect class="node-bg" width="155" height="142" rx="7" fill="rgba(255,122,61,0.07)" stroke="#FF7A3D" stroke-width="1.2"/>
+    <rect width="155" height="3" rx="2" fill="#FF7A3D" opacity="0.6"/>
+    <text x="77" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#FF7A3D">LLM WEIGHTS</text>
+    <text x="77" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.5)">ollama_models/</text>
+    <line x1="12" y1="44" x2="143" y2="44" stroke="rgba(255,122,61,0.1)" stroke-width="1"/>
+    <text x="77" y="60" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" font-weight="600" fill="#FF7A3D">qwen2.5:14b</text>
+    <text x="77" y="73" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.5)">~8.5GB · default</text>
+    <text x="77" y="90" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" font-weight="600" fill="#FF7A3D">mistral:7b</text>
+    <text x="77" y="103" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.5)">~4.1GB</text>
+    <text x="77" y="118" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" font-weight="600" fill="#FF7A3D">llama3.2:3b</text>
+    <text x="77" y="131" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.5)">~2.0GB</text>
+  </g>
+
+  <!-- EMBEDDING MODEL -->
+  <g class="node-group" data-node="embedding" transform="translate(561, 34)">
+    <rect class="node-bg" width="155" height="142" rx="7" fill="rgba(0,212,200,0.07)" stroke="#00D4C8" stroke-width="1.2"/>
+    <rect width="155" height="3" rx="2" fill="#00D4C8" opacity="0.5"/>
+    <text x="77" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#00D4C8">EMBED MODEL</text>
+    <text x="77" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.5)">.hf_cache/</text>
+    <line x1="12" y1="44" x2="143" y2="44" stroke="rgba(0,212,200,0.1)" stroke-width="1"/>
+    <text x="77" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">nomic-embed-text-v1.5</text>
+    <text x="77" y="73" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">768 dimensions</text>
+    <text x="77" y="88" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">sentence-transformers</text>
+    <text x="77" y="103" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.5)">TRANSFORMERS_OFFLINE=1</text>
+    <text x="77" y="120" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">travels with SSD</text>
+    <text x="77" y="133" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">no network needed</text>
+  </g>
+
+  <!-- ZIM FILES -->
+  <g class="node-group" data-node="zim-files" transform="translate(730, 34)">
+    <rect class="node-bg" width="145" height="142" rx="7" fill="rgba(74,222,128,0.07)" stroke="#4ADE80" stroke-width="1.2"/>
+    <rect width="145" height="3" rx="2" fill="#4ADE80" opacity="0.6"/>
+    <text x="72" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4ADE80">ZIM FILES</text>
+    <text x="72" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.5)">zim/ · offline Wikipedia</text>
+    <line x1="12" y1="44" x2="133" y2="44" stroke="rgba(74,222,128,0.1)" stroke-width="1"/>
+    <text x="72" y="58" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">wikipedia_medicine</text>
+    <text x="72" y="70" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.5)">~69K articles</text>
+    <text x="72" y="83" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">wikipedia_computer</text>
+    <text x="72" y="95" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.5)">~244K articles</text>
+    <text x="72" y="108" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">climate · physics</text>
+    <text x="72" y="120" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">chemistry · math</text>
+    <text x="72" y="133" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.5)">served by Kiwix</text>
+  </g>
+
+  <!-- DEPLOY KIT -->
+  <g class="node-group" data-node="deploy-kit" transform="translate(889, 34)">
+    <rect class="node-bg" width="157" height="142" rx="7" fill="rgba(252,211,77,0.07)" stroke="#FCD34D" stroke-width="1.2"/>
+    <rect width="157" height="3" rx="2" fill="#FCD34D" opacity="0.6"/>
+    <text x="78" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#FCD34D">PORTABLE KIT</text>
+    <text x="78" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.5)">deploy/</text>
+    <line x1="12" y1="44" x2="145" y2="44" stroke="rgba(252,211,77,0.1)" stroke-width="1"/>
+    <text x="78" y="58" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">docker-compose.yml</text>
+    <text x="78" y="71" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">.env.deploy</text>
+    <text x="78" y="84" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">images/ (tar bundles)</text>
+    <text x="78" y="97" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.6)">windows/setup.ps1</text>
+    <text x="78" y="110" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.6)">linux/setup.sh</text>
+    <text x="78" y="125" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="9" fill="rgba(74,222,128,0.7)">zero internet deploy</text>
+    <text x="78" y="137" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.5)">Win · Linux · macOS</text>
+  </g>
+
+  <!-- Storage arrows down to compute -->
+  <line x1="109" y1="176" x2="109" y2="222" stroke="#00D4C8" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>
+  <line x1="293" y1="176" x2="400" y2="222" stroke="#4A9FFF" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>
+  <line x1="469" y1="176" x2="630" y2="222" stroke="#FF7A3D" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>
+  <line x1="638" y1="176" x2="638" y2="222" stroke="#00D4C8" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>
+  <line x1="802" y1="176" x2="760" y2="222" stroke="#4ADE80" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- COMPUTE LAYER — Docker Compose Stack -->
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <!-- sovereign-net Docker network wrapper -->
+  <g class="node-group" data-node="docker-net">
+    <rect class="node-bg" x="14" y="226" width="760" height="344" rx="10" fill="rgba(74,159,255,0.03)" stroke="#4A9FFF" stroke-width="1" stroke-dasharray="5,4"/>
+  </g>
+  <text x="28" y="244" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.4)" letter-spacing="1">DOCKER NETWORK: sovereign-net</text>
+
+  <!-- sovereign-ui -->
+  <g class="node-group" data-node="sovereign-ui" transform="translate(24, 252)">
+    <rect class="node-bg" width="168" height="100" rx="7" fill="rgba(0,212,200,0.08)" stroke="#00D4C8" stroke-width="1.8"/>
+    <rect width="168" height="3" rx="2" fill="#00D4C8" opacity="0.7"/>
+    <text x="84" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#00D4C8">sovereign-ui</text>
+    <text x="84" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.6)">Nginx + React SPA</text>
+    <line x1="12" y1="44" x2="156" y2="44" stroke="rgba(0,212,200,0.12)" stroke-width="1"/>
+    <text x="84" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">JARVIS HUD frontend</text>
+    <text x="84" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">:80 → host:8080</text>
+    <text x="84" y="86" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.5)">proxies /api/ → sovereign-api</text>
+  </g>
+
+  <!-- sovereign-api -->
+  <g class="node-group" data-node="sovereign-api" transform="translate(212, 252)">
+    <rect class="node-bg" width="200" height="100" rx="7" fill="rgba(74,159,255,0.08)" stroke="#4A9FFF" stroke-width="1.8"/>
+    <rect width="200" height="3" rx="2" fill="#4A9FFF" opacity="0.7"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4A9FFF">sovereign-api</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.6)">Flask · Python 3.11</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(74,159,255,0.12)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Query · ingest · status API</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">:5000 → host:5001</text>
+    <text x="100" y="86" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.5)">app.py · query.py · embed.py</text>
+  </g>
+
+  <!-- sovereign-watcher -->
+  <g class="node-group" data-node="sovereign-watcher" transform="translate(212, 368)">
+    <rect class="node-bg" width="200" height="80" rx="7" fill="rgba(167,139,250,0.07)" stroke="#A78BFA" stroke-width="1.2"/>
+    <rect width="200" height="3" rx="2" fill="#A78BFA" opacity="0.5"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#A78BFA">sovereign-watcher</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.6)">same image as sovereign-api</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(167,139,250,0.1)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Auto-ingest watcher.py</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.5)">watches raw_documents/ · inotify</text>
+  </g>
+
+  <!-- sovereign-chroma -->
+  <g class="node-group" data-node="sovereign-chroma" transform="translate(24, 368)">
+    <rect class="node-bg" width="168" height="80" rx="7" fill="rgba(74,159,255,0.07)" stroke="#4A9FFF" stroke-width="1.2"/>
+    <rect width="168" height="3" rx="2" fill="#4A9FFF" opacity="0.5"/>
+    <text x="84" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4A9FFF">sovereign-chroma</text>
+    <text x="84" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.6)">chromadb/chroma:1.0.0</text>
+    <line x1="12" y1="44" x2="156" y2="44" stroke="rgba(74,159,255,0.1)" stroke-width="1"/>
+    <text x="84" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Vector search · :8000</text>
+    <text x="84" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.5)">state on SSD, not container</text>
+  </g>
+
+  <!-- sovereign-kiwix -->
+  <g class="node-group" data-node="sovereign-kiwix" transform="translate(430, 368)">
+    <rect class="node-bg" width="168" height="80" rx="7" fill="rgba(74,222,128,0.07)" stroke="#4ADE80" stroke-width="1.2"/>
+    <rect width="168" height="3" rx="2" fill="#4ADE80" opacity="0.5"/>
+    <text x="84" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4ADE80">sovereign-kiwix</text>
+    <text x="84" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">kiwix-serve · :8888</text>
+    <line x1="12" y1="44" x2="156" y2="44" stroke="rgba(74,222,128,0.1)" stroke-width="1"/>
+    <text x="84" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Offline Wikipedia server</text>
+    <text x="84" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.5)">serves .zim files → fallback RAG</text>
+  </g>
+
+  <!-- sovereign-nominatim -->
+  <g class="node-group" data-node="sovereign-nominatim" transform="translate(612, 368)">
+    <rect class="node-bg" width="152" height="80" rx="7" fill="rgba(252,211,77,0.07)" stroke="#FCD34D" stroke-width="1.2"/>
+    <rect width="152" height="3" rx="2" fill="#FCD34D" opacity="0.5"/>
+    <text x="76" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#FCD34D">sovereign-nominatim</text>
+    <text x="76" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.6)">mediagis/nominatim:4.4</text>
+    <line x1="12" y1="44" x2="140" y2="44" stroke="rgba(252,211,77,0.1)" stroke-width="1"/>
+    <text x="76" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Offline geocoding · :8090</text>
+    <text x="76" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.5)">place name → coordinates</text>
+  </g>
+
+  <!-- Docker internal arrows -->
+  <line x1="192" y1="302" x2="212" y2="302" stroke="#00D4C8" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-teal)"/>
+  <line x1="312" y1="352" x2="312" y2="368" stroke="#4A9FFF" stroke-width="1" stroke-dasharray="3,3" opacity="0.5" marker-end="url(#arr-blue)"/>
+  <line x1="252" y1="352" x2="108" y2="368" stroke="#4A9FFF" stroke-width="1" stroke-dasharray="3,3" opacity="0.4" marker-end="url(#arr-blue)"/>
+  <line x1="352" y1="352" x2="514" y2="368" stroke="#4ADE80" stroke-width="1" stroke-dasharray="3,3" opacity="0.4" marker-end="url(#arr-green)"/>
+  <line x1="390" y1="352" x2="688" y2="368" stroke="#FCD34D" stroke-width="1" stroke-dasharray="3,3" opacity="0.4" marker-end="url(#arr-yellow)"/>
+
+  <!-- OLLAMA (host, outside Docker) -->
+  <g class="node-group" data-node="ollama-host" transform="translate(800, 252)">
+    <rect class="node-bg" width="244" height="192" rx="8" fill="rgba(255,122,61,0.07)" stroke="#FF7A3D" stroke-width="1.8"/>
+    <rect width="244" height="3" rx="2" fill="#FF7A3D" opacity="0.8"/>
+    <text x="122" y="24" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="13" font-weight="700" fill="#FF7A3D">OLLAMA</text>
+    <text x="122" y="38" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.65)">HOST PROCESS — not in Docker</text>
+    <line x1="14" y1="46" x2="230" y2="46" stroke="rgba(255,122,61,0.15)" stroke-width="1"/>
+    <text x="122" y="62" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">OpenAI-compatible API</text>
+    <text x="122" y="76" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.6)">host.docker.internal:11434</text>
+    <line x1="14" y1="86" x2="230" y2="86" stroke="rgba(255,122,61,0.1)" stroke-width="1"/>
+    <!-- model rows -->
+    <rect x="14" y="94" width="216" height="28" rx="4" fill="rgba(255,122,61,0.1)" stroke="rgba(255,122,61,0.25)" stroke-width="0.8"/>
+    <text x="122" y="110" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="11" font-weight="600" fill="#FF7A3D">qwen2.5:14b — DEFAULT</text>
+    <rect x="14" y="130" width="100" height="24" rx="4" fill="rgba(255,122,61,0.07)" stroke="rgba(255,122,61,0.2)" stroke-width="0.8"/>
+    <text x="64" y="146" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.7)">mistral:7b</text>
+    <rect x="128" y="130" width="102" height="24" rx="4" fill="rgba(255,122,61,0.07)" stroke="rgba(255,122,61,0.2)" stroke-width="0.8"/>
+    <text x="179" y="146" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(255,122,61,0.7)">llama3.2:3b</text>
+    <text x="122" y="172" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.6)">weights stored on SSD</text>
+    <text x="122" y="184" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.5)">LLM_MODEL switchable via .env</text>
+  </g>
+
+  <!-- Ollama ← api arrow -->
+  <line x1="412" y1="302" x2="800" y2="330" stroke="#FF7A3D" stroke-width="1.2" class="flow-dash-slow" opacity="0.5" marker-end="url(#arr-orange)"/>
+
+  <!-- KNOWLEDGE PLANES visual split -->
+  <!-- VIKTOR plane label -->
+  <rect x="14" y="476" width="350" height="60" rx="7" fill="rgba(0,212,200,0.05)" stroke="rgba(0,212,200,0.2)" stroke-width="1"/>
+  <text x="189" y="494" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="11" font-weight="700" fill="#00D4C8" letter-spacing="2">VIKTOR PLANE</text>
+  <text x="189" y="506" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(0,212,200,0.5)">private docs · strict prompt · answers from your files only</text>
+  <text x="189" y="520" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">political_archive · tabletop_rpg · work_resume · home_docs</text>
+
+  <!-- NOMAD plane label -->
+  <rect x="380" y="476" width="394" height="60" rx="7" fill="rgba(74,222,128,0.05)" stroke="rgba(74,222,128,0.2)" stroke-width="1"/>
+  <text x="577" y="494" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="11" font-weight="700" fill="#4ADE80" letter-spacing="2">NOMAD PLANE</text>
+  <text x="577" y="506" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.5)">offline Wikipedia · augmented prompt · Kiwix fallback</text>
+  <text x="577" y="520" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="#80A0C0">medicine · computing · climate · physics · chemistry · math</text>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- ACCESS & DEPLOYMENT LAYER -->
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <!-- MacBook Pro -->
+  <g class="node-group" data-node="macbook" transform="translate(14, 614)">
+    <rect class="node-bg" width="200" height="78" rx="7" fill="rgba(252,211,77,0.07)" stroke="#FCD34D" stroke-width="1.2"/>
+    <rect width="200" height="3" rx="2" fill="#FCD34D" opacity="0.5"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#FCD34D">MACBOOK PRO</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.55)">M1 Pro 16GB · browser client</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(252,211,77,0.1)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Browser → http://[host-ip]:8080</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(252,211,77,0.5)">no local server · display only</text>
+  </g>
+
+  <!-- iPhone -->
+  <g class="node-group" data-node="iphone" transform="translate(228, 614)">
+    <rect class="node-bg" width="200" height="78" rx="7" fill="rgba(167,139,250,0.07)" stroke="#A78BFA" stroke-width="1.2"/>
+    <rect width="200" height="3" rx="2" fill="#A78BFA" opacity="0.5"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#A78BFA">iPHONE / iPAD</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.55)">Safari · Tailscale tunnel</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(167,139,250,0.1)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Full HUD · mobile responsive</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.5)">https://[tailscale-ip]:8080</text>
+  </g>
+
+  <!-- Tailscale -->
+  <g class="node-group" data-node="tailscale" transform="translate(442, 614)">
+    <rect class="node-bg" width="200" height="78" rx="7" fill="rgba(74,159,255,0.07)" stroke="#4A9FFF" stroke-width="1.2"/>
+    <rect width="200" height="3" rx="2" fill="#4A9FFF" opacity="0.5"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4A9FFF">TAILSCALE VPN</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.55)">WireGuard mesh · always-on</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(74,159,255,0.1)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Encrypted remote access</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,159,255,0.5)">works anywhere · no port-forward</text>
+  </g>
+
+  <!-- Claude Code -->
+  <g class="node-group" data-node="claude-code" transform="translate(656, 614)">
+    <rect class="node-bg" width="200" height="78" rx="7" fill="rgba(167,139,250,0.1)" stroke="#A78BFA" stroke-width="1.8"/>
+    <rect width="200" height="3" rx="2" fill="#A78BFA" opacity="0.7"/>
+    <text x="100" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#A78BFA">CLAUDE CODE</text>
+    <text x="100" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.65)">Anthropic CLI · Viktor Team</text>
+    <line x1="12" y1="44" x2="188" y2="44" stroke="rgba(167,139,250,0.12)" stroke-width="1"/>
+    <text x="100" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Agentic codebase management</text>
+    <text x="100" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(167,139,250,0.5)">AI agent team</text>
+  </g>
+
+  <!-- Portable target -->
+  <g class="node-group" data-node="portable-target" transform="translate(870, 614)">
+    <rect class="node-bg" width="176" height="78" rx="7" fill="rgba(74,222,128,0.07)" stroke="#4ADE80" stroke-width="1.2"/>
+    <rect width="176" height="3" rx="2" fill="#4ADE80" opacity="0.5"/>
+    <text x="88" y="22" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="12" font-weight="700" fill="#4ADE80">ANY MACHINE</text>
+    <text x="88" y="36" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.55)">plug in SSD → run setup → go</text>
+    <line x1="12" y1="44" x2="164" y2="44" stroke="rgba(74,222,128,0.1)" stroke-width="1"/>
+    <text x="88" y="58" text-anchor="middle" font-family="'Exo 2',sans-serif" font-size="10" fill="#80A0C0">Windows · Linux · macOS</text>
+    <text x="88" y="72" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="8" fill="rgba(74,222,128,0.5)">100% offline · no internet needed</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- QUERY PIPELINE -->
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <!-- Pipeline flow nodes -->
+  <g class="node-group" data-node="query-pipeline" transform="translate(14, 740)">
+    <rect class="node-bg" width="1032" height="100" rx="8" fill="rgba(74,222,128,0.04)" stroke="#4ADE80" stroke-width="1.2"/>
+    <rect width="1032" height="3" rx="2" fill="#4ADE80" opacity="0.4"/>
+
+    <!-- Step boxes -->
+    <rect x="12" y="14" width="112" height="54" rx="5" fill="rgba(167,139,250,0.12)" stroke="#A78BFA" stroke-width="0.8"/>
+    <text x="68" y="34" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#A78BFA">BROWSER</text>
+    <text x="68" y="48" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(167,139,250,0.6)">POST /api/query</text>
+    <text x="68" y="60" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(167,139,250,0.5)">{corpus, question}</text>
+
+    <path d="M124,41 L144,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="144" y="14" width="128" height="54" rx="5" fill="rgba(0,212,200,0.1)" stroke="#00D4C8" stroke-width="0.8"/>
+    <text x="208" y="34" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#00D4C8">EMBED QUERY</text>
+    <text x="208" y="48" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(0,212,200,0.6)">nomic-embed-text</text>
+    <text x="208" y="60" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(0,212,200,0.5)">→ float[768]</text>
+
+    <path d="M272,41 L292,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="292" y="14" width="148" height="54" rx="5" fill="rgba(74,159,255,0.1)" stroke="#4A9FFF" stroke-width="0.8"/>
+    <text x="366" y="34" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#4A9FFF">CHROMA SEARCH</text>
+    <text x="366" y="48" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,159,255,0.6)">top-K=10 · cos ≥ 0.45</text>
+    <text x="366" y="60" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,159,255,0.5)">≤3 chunks/source</text>
+
+    <path d="M440,41 L460,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="460" y="14" width="148" height="54" rx="5" fill="rgba(74,222,128,0.08)" stroke="#4ADE80" stroke-width="0.8"/>
+    <text x="534" y="30" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#4ADE80">KIWIX FALLBACK</text>
+    <text x="534" y="44" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.6)">if &lt;3 chunks retrieved</text>
+    <text x="534" y="56" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(74,222,128,0.5)">NOMAD plane only</text>
+
+    <path d="M608,41 L628,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="628" y="14" width="148" height="54" rx="5" fill="rgba(167,139,250,0.1)" stroke="#A78BFA" stroke-width="0.8"/>
+    <text x="702" y="30" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#A78BFA">BUILD PROMPT</text>
+    <text x="702" y="44" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(167,139,250,0.6)">strict / augmented mode</text>
+    <text x="702" y="56" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(167,139,250,0.5)">+ history + context chunks</text>
+
+    <path d="M776,41 L796,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="796" y="14" width="120" height="54" rx="5" fill="rgba(255,122,61,0.1)" stroke="#FF7A3D" stroke-width="0.8"/>
+    <text x="856" y="34" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#FF7A3D">OLLAMA LLM</text>
+    <text x="856" y="48" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(255,122,61,0.6)">qwen2.5:14b</text>
+    <text x="856" y="60" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(255,122,61,0.5)">temp=0.3 · 2048 tok</text>
+
+    <path d="M916,41 L936,41" stroke="#4ADE80" stroke-width="1.2" class="flow-dash" marker-end="url(#arr-green)"/>
+
+    <rect x="936" y="14" width="96" height="54" rx="5" fill="rgba(0,212,200,0.12)" stroke="#00D4C8" stroke-width="1.2"/>
+    <text x="984" y="34" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-size="10" font-weight="600" fill="#00D4C8">SOVEREIGN UI</text>
+    <text x="984" y="48" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(0,212,200,0.6)">answer + sources</text>
+    <text x="984" y="60" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7" fill="rgba(0,212,200,0.5)">+ similarity scores</text>
+
+    <text x="516" y="90" text-anchor="middle" font-family="'Share Tech Mono',monospace" font-size="7.5" fill="rgba(74,222,128,0.45)">all inference on-device · no internet · zero data transmitted · private by design</text>
+  </g>
+
+</svg>
+</div>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div class="sidebar-header">
+    <button class="sidebar-close" onclick="closeSidebar()">✕</button>
+    <div class="sidebar-category" id="sb-category">CATEGORY</div>
+    <div class="sidebar-title" id="sb-title">Title</div>
+    <div class="sidebar-subtitle" id="sb-subtitle">subtitle</div>
+  </div>
+  <div class="sidebar-body" id="sb-body"></div>
+</div>
+
+<script>
+const nodes = {
+
+  'viktor-ssd': {
+    category: 'HARDWARE · PHYSICAL STORAGE',
+    title: 'Viktor SSD',
+    subtitle: 'Samsung T7 · USB-C · the portable brain',
+    color: '#00D4C8',
+    role: 'The Foundation',
+    roleColor: 'rgba(0,212,200,0.1)', roleBorder: '#00D4C8',
+    layman: 'The Samsung T7 SSD is the heart of the whole system. <strong>Everything lives here</strong> — raw documents, vector databases, LLM model weights, offline Wikipedia files, the embedding model, and the portable deployment kit. The design principle: any compatible machine can plug this in and the entire Sovereign Stack comes with it.',
+    specs: ['Mounts at /Volumes/Viktor (macOS), /media/user/Viktor (Linux), D:\\Viktor (Windows)', 'raw_documents/ — source corpora by corpus ID', 'vector_dbs/ — persistent Chroma DBs (never inside containers)', 'ollama_models/ — LLM weights (qwen2.5:14b, mistral:7b, llama3.2:3b)', '.hf_cache/ — embedding model (nomic-embed-text-v1.5)', 'zim/ — offline Wikipedia ZIM files', 'maps/ — Nominatim DB + OSM PBF', 'deploy/ — portable kit for Windows/Linux deployment'],
+    analogy: '💾 Every component knows to look for its data at $VIKTOR_BASE. Swap the machine, keep the SSD, and nothing changes. The stack is machine-agnostic by design.',
+  },
+
+  'raw-docs': {
+    category: 'STORAGE · SOURCE CORPORA',
+    title: 'Raw Documents',
+    subtitle: 'raw_documents/ — the source of truth',
+    color: '#00D4C8',
+    role: 'Input Layer',
+    roleColor: 'rgba(0,212,200,0.08)', roleBorder: '#00D4C8',
+    layman: 'Your actual files — PDFs, Word docs, text files, audio recordings — organized by corpus. The watcher service monitors this folder and automatically triggers ingestion when new files arrive. Supported formats include <strong>TXT, PDF, DOCX, MP3, MP4, M4A, WAV</strong> (audio via Whisper transcription).',
+    specs: ['VIKTOR plane: political_archive · tabletop_rpg · work_resume · home_docs', 'NOMAD plane: nomad_medicine · nomad_computer · nomad_climate · nomad_physics · nomad_chemistry · nomad_math', 'Auto-ingest: drop a file in, watcher picks it up within seconds', 'Manual ingest: docker compose run sovereign-api python run_ingest_corpus.py <id>', 'ZIM extraction: zim_extract.py pulls Wikipedia articles to .txt files first', 'Hash-based dedup: unchanged files skipped on re-run'],
+    analogy: '📁 Think of this as the inbox. Anything you put here eventually becomes searchable knowledge. Viktor and NOMAD are just two different filing cabinets in the same room.',
+  },
+
+  'chroma-dbs': {
+    category: 'STORAGE · VECTOR DATABASES',
+    title: 'Chroma Vector DBs',
+    subtitle: 'vector_dbs/ — semantic search indexes',
+    color: '#4A9FFF',
+    role: 'The Semantic Memory',
+    roleColor: 'rgba(74,159,255,0.1)', roleBorder: '#4A9FFF',
+    layman: 'ChromaDB stores documents as mathematical vectors — <strong>768-dimensional fingerprints of meaning</strong>. One database per corpus, stored on the SSD (not inside the container, so data survives container rebuilds). The <code>sovereign-chroma</code> container exposes an API that <code>sovereign-api</code> queries at search time.',
+    specs: ['Chroma 1.0.0 — upgraded from pinned 0.6.3 (required Python 3.11 migration)', 'One DB per corpus — never mix corpora in one collection', 'political_archive_db: ~10,858 chunks', 'tabletop_rpg_db: ~13,684 chunks', 'NOMAD DBs: medicine (~69K articles), computing (~244K articles), climate, physics, chemistry, math', 'Cosine similarity threshold: MIN_SIMILARITY=0.45 (chunks below this discarded)', 'MAX_CHUNKS_PER_SOURCE=3 (no single document dominates results)'],
+    analogy: '🧠 The vector DB is like a brain that has "read" all your documents and can instantly surface the passages most conceptually related to any question — regardless of exact wording.',
+  },
+
+  'ollama-models': {
+    category: 'STORAGE · LLM WEIGHTS',
+    title: 'LLM Weights',
+    subtitle: 'ollama_models/ — on-SSD model storage',
+    color: '#FF7A3D',
+    role: 'The Reasoning Library',
+    roleColor: 'rgba(255,122,61,0.08)', roleBorder: '#FF7A3D',
+    layman: 'The actual model files — the learned weights that make an LLM "think" — are stored on the Viktor SSD in Ollama\'s native format. This means <strong>the models travel with the drive</strong>. Plug Viktor into a new machine, run the setup script, and Ollama reads the weights directly from the SSD without re-downloading anything.',
+    specs: ['qwen2.5:14b — ~8.5GB — DEFAULT — best quality', 'mistral:7b — ~4.1GB — strong reasoning, lower RAM', 'llama3.2:3b — ~2.0GB — fast, works on 8GB RAM minimum', 'Active model set via LLM_MODEL env var in .env.deploy', 'Switchable without rebuilding containers', 'OLLAMA_MODELS env var points Ollama at $VIKTOR_BASE/ollama_models/'],
+    analogy: '🗂️ Model weights are just large binary files. Storing them on the SSD rather than the host machine means you can walk up to any Docker-capable computer, plug in Viktor, and be running inference in minutes.',
+  },
+
+  'embedding': {
+    category: 'STORAGE · EMBEDDING MODEL',
+    title: 'Embedding Model',
+    subtitle: 'nomic-ai/nomic-embed-text-v1.5 · .hf_cache/',
+    color: '#00D4C8',
+    role: 'The Translator',
+    roleColor: 'rgba(0,212,200,0.08)', roleBorder: '#00D4C8',
+    layman: 'The embedding model converts text into vectors (arrays of numbers that capture meaning). It runs inside the <code>sovereign-api</code> container, with its weights cached on the SSD at <code>.hf_cache/</code>. The key constraint: <strong>the same model must be used at both ingest time and query time</strong> — mixing models breaks semantic search.',
+    specs: ['Model: nomic-ai/nomic-embed-text-v1.5', 'Output: 768-dimensional float vector per chunk', 'Library: sentence-transformers 5.1.2', 'Requires: trust_remote_code=True, einops package', 'TRANSFORMERS_OFFLINE=1 prevents any network calls inside containers', 'Cache location: $VIKTOR_BASE/.hf_cache/ — travels with SSD', 'Critical rule: NEVER mix embedding models across different DBs'],
+    analogy: '🔢 Every chunk of text gets converted to a point in 768-dimensional space. Semantically similar passages end up near each other. At query time, your question becomes a point too, and Viktor finds the nearest neighbors.',
+  },
+
+  'zim-files': {
+    category: 'STORAGE · NOMAD PLANE',
+    title: 'ZIM Files',
+    subtitle: 'zim/ — offline Wikipedia archives',
+    color: '#4ADE80',
+    role: 'The Offline Encyclopedia',
+    roleColor: 'rgba(74,222,128,0.08)', roleBorder: '#4ADE80',
+    layman: 'ZIM is a compressed archive format used by Kiwix to store entire Wikipedia topic collections offline. Each ZIM file contains thousands of Wikipedia articles for a subject domain — medicine, computing, climate, etc. <strong>These never need the internet</strong> — they\'re the public knowledge half of the Sovereign Stack (Project NOMAD).',
+    specs: ['wikipedia_en_medicine_maxi_2025-03.zim — ~69K articles', 'wikipedia_en_computer_maxi_2026-03.zim — ~244K articles', 'wikipedia_en_climate-change_maxi_2026-01.zim — ~20K articles', 'wikipedia_en_physics_maxi_2026-01.zim', 'wikipedia_en_chemistry_maxi_2026-01.zim', 'wikipedia_en_mathematics_maxi_2026-03.zim', 'Used two ways: (1) zim_extract.py pre-processes to .txt for Chroma ingest, (2) sovereign-kiwix serves live articles as RAG fallback', 'wikipedia_history — not yet downloaded'],
+    analogy: '📚 Imagine a USB drive carrying the entire Wikipedia medical section, computing section, and climate science section. No internet, no API, no rate limits. That\'s a ZIM file.',
+  },
+
+  'deploy-kit': {
+    category: 'STORAGE · PORTABILITY',
+    title: 'Portable Deploy Kit',
+    subtitle: 'deploy/ — zero-internet deployment',
+    color: '#FCD34D',
+    role: 'The Transplant Kit',
+    roleColor: 'rgba(252,211,77,0.08)', roleBorder: '#FCD34D',
+    layman: 'The <code>deploy/</code> folder contains everything needed to run Sovereign Stack on a brand new Windows or Linux machine with <strong>zero internet access</strong>. Docker images pre-bundled as .tar files, Ollama installer, setup scripts, and config. Plug in the SSD, run one script, open a browser.',
+    specs: ['sovereign-api.tar — 983MB (linux/amd64, built with docker buildx)', 'sovereign-ui.tar — 25MB', 'chromadb.tar — 260MB', 'kiwix.tar — 50MB', 'nominatim.tar — 364MB', 'windows/: DockerDesktop-Installer.exe + OllamaSetup.exe + setup.ps1 + launch.ps1', 'linux/: docker .deb packages + setup.sh + launch.sh', 'Deployment in 4 steps: plug SSD → run setup.sh (once) → run launch.sh → open localhost:8080'],
+    analogy: '🧳 Like a suitcase that contains a complete server. No cloud, no downloads, no configuration beyond running one script. Hand it to someone and they have a working AI system.',
+  },
+
+  'docker-net': {
+    category: 'COMPUTE · DOCKER',
+    title: 'sovereign-net',
+    subtitle: 'Docker Compose network — 6 containers',
+    color: '#4A9FFF',
+    role: 'The Internal Network',
+    roleColor: 'rgba(74,159,255,0.08)', roleBorder: '#4A9FFF',
+    layman: 'All six Sovereign Stack containers run inside a Docker Compose network called <code>sovereign-net</code>. They communicate using service names as hostnames (e.g. <code>http://chroma:8000</code>). <strong>No container stores persistent data</strong> — all state lives on the Viktor SSD, mounted as Docker volumes. Containers are ephemeral; the SSD is the source of truth.',
+    specs: ['6 containers: sovereign-ui, sovereign-api, sovereign-watcher, sovereign-chroma, sovereign-kiwix, sovereign-nominatim', 'All communicate on sovereign-net by service name', 'Ollama runs on HOST (not Docker) — accessible via host.docker.internal:11434', 'All SSD paths mounted as bind volumes: $VIKTOR_BASE → /viktor inside containers', 'Container destruction/rebuild loses nothing — data is on SSD', 'Config via environment variables in .env.deploy'],
+    analogy: '🏗️ The containers are like rented office space — easy to tear down and rebuild. The SSD is like your own filing cabinet that you bring with you. Move offices, keep your files.',
+  },
+
+  'sovereign-ui': {
+    category: 'COMPUTE · FRONTEND',
+    title: 'sovereign-ui',
+    subtitle: 'Nginx + React SPA · JARVIS HUD aesthetic',
+    color: '#00D4C8',
+    role: 'The Command Interface',
+    roleColor: 'rgba(0,212,200,0.08)', roleBorder: '#00D4C8',
+    layman: 'The React web app that you actually interact with. Built with a JARVIS/Iron Man HUD aesthetic (dark navy, teal/cyan accents). Served by Nginx on port 80 (mapped to host port 8080). <strong>Nginx also reverse-proxies</strong> all <code>/api/</code> requests to the Flask backend, so the browser only ever talks to one address.',
+    specs: ['React SPA — single-page app, no full page reloads', 'Dark navy #010e14 · teal #00e5ff · cyan #00ffcc', 'Left sidebar corpus switcher — collapses to hamburger on mobile', 'Markdown rendering for answers', 'Source cards with similarity scores below each response', 'Status strip: LLM model, embedding model, top-K, temperature', 'Nginx proxies /api/ → sovereign-api:5000', 'Host port: 8080 → container port: 80'],
+    analogy: '🖥️ The face of the system. Everything visual you see is sovereign-ui. It knows nothing about vector search or LLMs — it just sends questions to the API and renders the answers.',
+  },
+
+  'sovereign-api': {
+    category: 'COMPUTE · BACKEND',
+    title: 'sovereign-api',
+    subtitle: 'Flask · Python 3.11 · the brain of the stack',
+    color: '#4A9FFF',
+    role: 'The Orchestrator',
+    roleColor: 'rgba(74,159,255,0.08)', roleBorder: '#4A9FFF',
+    layman: 'The Flask backend that coordinates the entire query pipeline. When a question arrives, sovereign-api embeds it, searches ChromaDB, optionally falls back to Kiwix, builds the LLM prompt, calls Ollama, and returns the answer with sources. It also handles ingestion requests and exposes a status endpoint.',
+    specs: ['app.py — Flask entry point and route handlers', 'query.py — retrieval, Kiwix fallback, prompt building, corpus routing', 'embed.py — nomic-embed-text singleton (loaded once, reused)', 'llm.py — Ollama API calls (/v1/chat/completions)', 'chroma_client.py — Chroma reads/writes with LRU collection cache', 'ingest.py — file extraction, chunking, embedding, upsert to Chroma', 'watcher.py — filesystem watcher for auto-ingest', 'API endpoints: GET /api/status · GET /api/corpora · POST /api/query · POST /internal/ingest'],
+    analogy: '🧩 The API is the glue. It speaks to every other component — Chroma, Ollama, Kiwix, Nominatim — and assembles their outputs into a coherent answer.',
+  },
+
+  'sovereign-watcher': {
+    category: 'COMPUTE · AUTO-INGEST',
+    title: 'sovereign-watcher',
+    subtitle: 'watcher.py · filesystem event listener',
+    color: '#A78BFA',
+    role: 'The Auto-Librarian',
+    roleColor: 'rgba(167,139,250,0.08)', roleBorder: '#A78BFA',
+    layman: 'A background service that watches the <code>raw_documents/</code> folder for new files. When you drop a PDF or recording into a corpus folder, the watcher detects it within seconds and calls the internal ingest API — <strong>no manual command needed</strong>. Uses the same Docker image as sovereign-api, just runs a different entrypoint.',
+    specs: ['Runs watcher.py using inotify (Linux) / FSEvents (macOS)', 'Same Docker image as sovereign-api — sovereign-api:amd64', 'Watches $VIKTOR_BASE/raw_documents/ recursively', 'On new file: POST /internal/ingest { file_path, corpus_id }', 'Corpus ID inferred from the subfolder name', 'Hash-checked: won\'t re-ingest unchanged files', 'Runs as a separate container to avoid blocking the API'],
+    analogy: '👁️ Like a librarian who sits in the mail room. The moment a new document arrives, they process it and add it to the catalogue — without you having to ask.',
+  },
+
+  'sovereign-chroma': {
+    category: 'COMPUTE · VECTOR DATABASE',
+    title: 'sovereign-chroma',
+    subtitle: 'chromadb/chroma:1.0.0 · :8000',
+    color: '#4A9FFF',
+    role: 'The Search Engine',
+    roleColor: 'rgba(74,159,255,0.08)', roleBorder: '#4A9FFF',
+    layman: 'The ChromaDB container exposes a REST API for vector similarity search. <code>sovereign-api</code> sends an embedded query vector to it and gets back the top-K most similar chunks from the specified corpus collection. <strong>The actual data lives on the SSD</strong>, not in the container — so you can rebuild the container without losing any indexed data.',
+    specs: ['chromadb/chroma:1.0.0 (upgraded from 0.6.3)', 'Exposes REST API on port 8000 (internal to sovereign-net)', 'Accessed by sovereign-api at http://chroma:8000', 'Persistent data: $VIKTOR_BASE/vector_dbs/ → /viktor/vector_dbs/', 'Queried with: corpus_id, embedding vector, top_k=10', 'Returns: chunks, metadata, cosine similarity scores', 'LRU collection cache in chroma_client.py avoids repeated collection loads'],
+    analogy: '🔍 The container is just the search engine software. Your actual indexed knowledge is the vector_dbs/ folder on the SSD — the container is replaceable, the data is precious.',
+  },
+
+  'sovereign-kiwix': {
+    category: 'COMPUTE · NOMAD PLANE',
+    title: 'sovereign-kiwix',
+    subtitle: 'kiwix-serve · offline Wikipedia · :8888',
+    color: '#4ADE80',
+    role: 'The Offline Encyclopedia Server',
+    roleColor: 'rgba(74,222,128,0.08)', roleBorder: '#4ADE80',
+    layman: 'Kiwix-serve reads the ZIM files on the SSD and serves their Wikipedia articles over HTTP — completely offline. It\'s used two ways: (1) pre-processing — <code>zim_extract.py</code> fetches articles to build Chroma DBs, and (2) <strong>live fallback</strong> — if a NOMAD query retrieves fewer than 3 chunks from Chroma, sovereign-api queries Kiwix directly and uses the article text as context.',
+    specs: ['Image: ghcr.io/kiwix/kiwix-serve:latest', 'Port: 8888 (internal, mapped from container :8080)', 'Reads ZIM files from $VIKTOR_BASE/zim/', 'Fallback trigger: fewer than 3 chunks returned from Chroma on NOMAD queries', 'Fallback call: GET http://kiwix:8080/search?pattern=<question>', 'Returns article HTML → sovereign-api strips tags, extracts 800 tokens', 'Only active for NOMAD plane queries — not VIKTOR private plane'],
+    analogy: '📖 Like having an offline copy of Wikipedia that\'s also an API. When your indexed chunks aren\'t enough, Viktor says "let me pull the actual article" and uses that as context instead.',
+  },
+
+  'sovereign-nominatim': {
+    category: 'COMPUTE · NOMAD PLANE',
+    title: 'sovereign-nominatim',
+    subtitle: 'offline geocoding · place name → coordinates',
+    color: '#FCD34D',
+    role: 'The Offline Map Brain',
+    roleColor: 'rgba(252,211,77,0.08)', roleBorder: '#FCD34D',
+    layman: 'Nominatim is an offline geocoding service — it converts place names into coordinates (and vice versa) without any internet connection. It\'s part of the NOMAD plane, powered by OpenStreetMap data stored on the SSD. This enables location-aware queries completely offline.',
+    specs: ['Image: mediagis/nominatim:4.4', 'Port: 8090 (internal)', 'Powered by OSM PBF data in $VIKTOR_BASE/maps/', 'Standard Nominatim API: /search?q=<place_name>', 'Returns: lat/lon, bounding box, place type', 'Part of Project NOMAD — public offline knowledge plane', 'Enables location context without Google Maps API or internet'],
+    analogy: '🗺️ Like having a postal worker in your basement who knows every address in the world, without ever needing to call directory assistance.',
+  },
+
+  'ollama-host': {
+    category: 'COMPUTE · LLM INFERENCE',
+    title: 'Ollama',
+    subtitle: 'HOST process · not in Docker · :11434',
+    color: '#FF7A3D',
+    role: 'The Reasoning Engine',
+    roleColor: 'rgba(255,122,61,0.08)', roleBorder: '#FF7A3D',
+    layman: 'Ollama runs directly on the Mac Mini host (not inside Docker) so it has full access to Apple\'s Metal GPU acceleration. Containers reach it via the special Docker hostname <code>host.docker.internal:11434</code>. It exposes an <strong>OpenAI-compatible API</strong> — so sovereign-api just calls <code>/v1/chat/completions</code> exactly like it would call Claude or GPT.',
+    specs: ['Runs on HOST — not in Docker — for full MPS/Metal GPU access', 'Accessible to containers via host.docker.internal:11434', 'Model weights stored on SSD: $VIKTOR_BASE/ollama_models/', 'API: POST /v1/chat/completions (OpenAI-compatible)', 'Default model: qwen2.5:14b (~8.5GB, best quality)', 'Config: temperature=0.3, max_tokens=2048, stream=False', 'Switched via LLM_MODEL in .env.deploy — no rebuild needed', 'Also available: mistral:7b (reasoning) · llama3.2:3b (fast/low RAM)'],
+    analogy: '🤖 Ollama is the thinking engine. It takes a fully-assembled prompt from sovereign-api and generates the answer. Running on the host (not Docker) means it gets full GPU access — like giving a chef a proper stove instead of a microwave.',
+  },
+
+  'macbook': {
+    category: 'ACCESS · CLIENT DEVICE',
+    title: 'MacBook Pro',
+    subtitle: 'M1 Pro 16GB · browser client only',
+    color: '#FCD34D',
+    role: 'Remote Terminal',
+    roleColor: 'rgba(252,211,77,0.08)', roleBorder: '#FCD34D',
+    layman: 'The MacBook is a <strong>display terminal only</strong>. No local server, no local inference, no database. It opens a browser, points it at the Mac Mini\'s address, and gets back the JARVIS HUD. All compute happens on the Mac Mini. Can also run Claude Code for development and codebase management.',
+    specs: ['Browser → http://[host-ip]:8080 (LAN) or https://[tailscale-ip]:8080 (remote)', 'No local Docker, Ollama, or Chroma required', 'Can run Claude Code for development work on the sovereign-stack codebase', 'Can mount Viktor SSD directly for local script work when needed', 'Tailscale client for secure remote access to Mac Mini'],
+    analogy: '💻 The MacBook is the remote control. All the heavy lifting happens at the Mac Mini. If the MacBook breaks, you just use another browser.',
+  },
+
+  'iphone': {
+    category: 'ACCESS · MOBILE',
+    title: 'iPhone / iPad',
+    subtitle: 'Safari · Tailscale · full JARVIS HUD',
+    color: '#A78BFA',
+    role: 'Mobile Terminal',
+    roleColor: 'rgba(167,139,250,0.08)', roleBorder: '#A78BFA',
+    layman: 'Full access to Sovereign Stack from your phone, anywhere in the world. Open Safari, navigate to the Tailscale address, and you get the complete JARVIS HUD — corpus switcher, chat, source cards — mobile-responsive. <strong>Zero data leaves your private Tailscale network.</strong> All inference still runs on the Mac Mini.',
+    specs: ['Access: https://[tailscale-ip]:8080 in any iOS browser', 'Full Viktor HUD renders mobile-responsive in Safari', 'Corpus switcher via hamburger menu', 'Works anywhere Tailscale is connected (WiFi or LTE)', 'Zero data transmitted to any third-party server', 'All AI inference runs on Mac Mini — phone just displays results'],
+    analogy: '📱 Your phone is a window into your home brain. The thinking still happens at the Mac Mini — your phone is just the screen.',
+  },
+
+  'tailscale': {
+    category: 'ACCESS · NETWORKING',
+    title: 'Tailscale VPN',
+    subtitle: 'WireGuard mesh · encrypted anywhere access',
+    color: '#4A9FFF',
+    role: 'The Secure Tunnel',
+    roleColor: 'rgba(74,159,255,0.08)', roleBorder: '#4A9FFF',
+    layman: 'Tailscale creates a private encrypted mesh network connecting all your devices. Your iPhone in a coffee shop and your Mac Mini at home act as if they\'re on the same local network. <strong>No port forwarding, no public IP exposure, no router configuration</strong> — Tailscale handles NAT traversal automatically with WireGuard encryption.',
+    specs: ['Built on WireGuard — fast, modern, cryptographically secure', 'Mac Mini assigned a permanent Tailscale IP — stable across reboots', 'Works over WiFi, LTE, or any internet connection', 'Zero-config NAT traversal — no router changes needed', 'Mac Mini daemon runs automatically at startup', 'MacBook and iPhone connect via Tailscale client apps'],
+    analogy: '🔐 A private hallway that teleports you directly to your Mac Mini from anywhere in the world. Encrypted, invisible to anyone else, always there.',
+  },
+
+  'claude-code': {
+    category: 'ACCESS · DEVELOPMENT',
+    title: 'Claude Code',
+    subtitle: 'Anthropic CLI · the Viktor Team agents',
+    color: '#A78BFA',
+    role: 'The Development Layer',
+    roleColor: 'rgba(167,139,250,0.1)', roleBorder: '#A78BFA',
+    layman: 'Claude Code is the AI-assisted development layer for building and maintaining the Sovereign Stack codebase. A team of specialised AI sub-agents (PdM, architect, backend dev, QA/ops) that communicate via a shared markdown inbox at <code>.claude/team-inbox/</code>.',
+    specs: ['PdM/architect agent — full system context', 'Dev Lead/Architect (Claude Sonnet)', 'Backend Developer (Claude Haiku)', 'QA/Ops (Claude Haiku)', 'Agents deployed at ~/.claude/agents/', 'Shared comms via .claude/team-inbox/ markdown bus', 'Full codebase context via CLAUDE.md'],
+    analogy: '👥 A four-person engineering team that lives in your terminal, has read every line of code, and is available 24/7 to build, debug, and improve the stack.',
+  },
+
+  'portable-target': {
+    category: 'ACCESS · PORTABILITY',
+    title: 'Any Machine',
+    subtitle: 'plug in SSD → run setup → open browser',
+    color: '#4ADE80',
+    role: 'The Deployment Target',
+    roleColor: 'rgba(74,222,128,0.08)', roleBorder: '#4ADE80',
+    layman: 'The entire Sovereign Stack is designed to deploy on <strong>any Windows or Linux machine</strong> (or Mac) with no internet access. The deploy/ kit on the SSD contains pre-bundled Docker images, offline Ollama installer, and setup scripts. Four-step deployment: plug in SSD, run setup.sh once, run launch.sh each time, open localhost:8080.',
+    specs: ['Linux: bash /media/user/Viktor/deploy/linux/setup.sh (one time)', 'Linux: bash /media/user/Viktor/deploy/linux/launch.sh (each use)', 'Windows: PowerShell setup.ps1 → launch.ps1', 'Setup.sh: installs Docker (.deb packages), loads image tars, installs Ollama', 'launch.sh: starts Ollama with model path, starts docker compose stack', 'Result: fully running AI system at http://localhost:8080', 'Zero internet required at any point after initial SSD prep'],
+    analogy: '🧳 Hand Viktor to someone with a laptop and they have a working local AI system in under 10 minutes — no internet, no cloud accounts, no setup expertise required.',
+  },
+
+  'query-pipeline': {
+    category: 'PIPELINE · END TO END',
+    title: 'Query Pipeline',
+    subtitle: 'Retrieval-Augmented Generation — full flow',
+    color: '#4ADE80',
+    role: 'The Answer Machine',
+    roleColor: 'rgba(74,222,128,0.08)', roleBorder: '#4ADE80',
+    layman: 'This is the complete path a question takes through the system. <strong>RAG (Retrieval-Augmented Generation)</strong> is the core technique: instead of asking the LLM to recall from memory, Viktor first retrieves real passages from your documents, then passes them to the LLM as context. The answer is grounded in actual source material, not generated from training memory.',
+    specs: [
+      '1. Browser: POST /api/query { corpus_id, question, history }',
+      '2. embed.py: embed question → float[768] via nomic-embed-text-v1.5',
+      '3. chroma_client.py: query_collection(corpus_id, embedding, top_k=10)',
+      '4. query.py: filter similarity < 0.45 · cap 3 chunks/source',
+      '5. Kiwix fallback: if NOMAD corpus and < 3 chunks → GET kiwix:8080/search',
+      '6. query.py: build_messages() — strict (VIKTOR) or augmented (NOMAD) system prompt',
+      '7. llm.py: POST host.docker.internal:11434/v1/chat/completions',
+      '8. Return: { answer, sources, chunks_used, history_entry }',
+    ],
+    analogy: '🔍 Open-book exam for your LLM. Instead of trusting memory, Viktor finds the relevant pages first, hands them to the model, and says "read these, now answer." Answers are grounded and citable.',
+  },
+};
+
+// ── SIDEBAR ──────────────────────────────────────────────
+function openSidebar(nodeId) {
+  const data = nodes[nodeId];
+  if (!data) return;
+
+  document.getElementById('sb-category').textContent = data.category;
+  document.getElementById('sb-category').style.color = data.color;
+  document.getElementById('sb-title').textContent = data.title;
+  document.getElementById('sb-title').style.color = data.color;
+  document.getElementById('sb-subtitle').textContent = data.subtitle;
+
+  const specsHtml = Array.isArray(data.specs)
+    ? `<ul class="spec-list">${data.specs.map(s => `<li>${s}</li>`).join('')}</ul>`
+    : data.specs;
+
+  document.getElementById('sb-body').innerHTML = `
+    <div class="info-section">
+      <div class="info-label">ROLE IN SYSTEM</div>
+      <div class="role-badge" style="background:${data.roleColor}; border:1px solid ${data.roleBorder}; color:${data.color}">${data.role}</div>
+    </div>
+    <div class="info-section">
+      <div class="info-label">PLAIN ENGLISH</div>
+      <p class="info-text">${data.layman}</p>
+    </div>
+    <div class="info-section">
+      <div class="info-label">TECHNICAL SPECS</div>
+      ${specsHtml}
+    </div>
+    ${data.analogy ? `<div class="info-section"><div class="info-label">ANALOGY</div><div class="analogy-box">${data.analogy}</div></div>` : ''}
+  `;
+
+  document.querySelectorAll('.node-group').forEach(g => g.classList.remove('active'));
+  const target = document.querySelector(`[data-node="${nodeId}"]`);
+  if (target) target.classList.add('active');
+
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('canvas').classList.add('sidebar-open');
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('canvas').classList.remove('sidebar-open');
+  document.querySelectorAll('.node-group').forEach(g => g.classList.remove('active'));
+}
+
+// ── CLOCK ─────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── EVENT DELEGATION ──────────────────────────────────────
+document.getElementById('diagram').addEventListener('click', function(e) {
+  let el = e.target;
+  while (el && el !== this) {
+    if (el.dataset && el.dataset.node) { openSidebar(el.dataset.node); return; }
+    el = el.parentElement;
+  }
+});
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebar(); });
+</script>
+</body>
+</html>
